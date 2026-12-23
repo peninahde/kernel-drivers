@@ -2,7 +2,7 @@
 
 Linux kernel drivers, written from scratch and developed in a QEMU ARM64 guest:
 
-- `/dev/ringbuf`: a character device backed by a circular buffer (planned)
+- `/dev/ringbuf`: a character device backed by a circular buffer (in progress)
 - a PCI driver for QEMU's `edu` device, with interrupts and DMA (planned)
 
 Everything is built against my own Linux kernel with lockdep and KASAN
@@ -17,7 +17,8 @@ Ringbuf is later validated once on a Raspberry Pi 5.
 | Kernel 7.3.10 with lockdep + KASAN      | built       | 21 Dec    |
 | Boot in QEMU (initramfs, 9p shared folder) | done     | 22 Dec    |
 | hello module (load, unload, parameter)  | done        | 22 Dec    |
-| /dev/ringbuf                            | planned     | 23-26 Dec |
+| /dev/ringbuf read/write + mutex         | done        | 23 Dec    |
+| /dev/ringbuf blocking, poll, stress test | planned    | 24-26 Dec |
 | edu PCI driver (IRQ, DMA)               | planned     | 27-29 Dec |
 
 ## Progress log
@@ -31,6 +32,15 @@ That is why I develop in QEMU, where a crash only restarts the emulator.
 my kernel in QEMU. Wrote my first kernel module, which takes a `name`
 parameter. Loading and unloading it gave no lockdep or KASAN reports.
 
+**23 Dec.** Wrote `/dev/ringbuf`, a misc device backed by a 4096-byte
+circular buffer with `read` and `write`. A mutex protects the buffer, not
+a spinlock, because `copy_to_user` and `copy_from_user` can sleep. Each
+copy is split in two when it wraps past the end of the array. `echo` and
+`cat` round-trip data. A 3000-byte write that wraps came back identical
+(checked with `cmp`), with no lockdep or KASAN reports. Reads on an empty
+buffer return 0 and writes to a full buffer return `-ENOSPC` for now;
+blocking and `poll` come next.
+
 ## Setup
 
 - Host: MacBook Air (Apple Silicon), Ubuntu ARM64 VM in OrbStack
@@ -40,3 +50,4 @@ parameter. Loading and unloading it gave no lockdep or KASAN reports.
 ## Layout
 
     qemu/debug.config   kernel options added on top of defconfig
+    ringbuf/            /dev/ringbuf module (ringbuf.c) and its Makefile
